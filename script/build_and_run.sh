@@ -31,6 +31,9 @@ BUILD_BIN="$(/usr/bin/swift build --show-bin-path)/$PRODUCT_NAME"
 /bin/mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 /bin/cp "$BUILD_BIN" "$EXECUTABLE_PATH"
 /bin/chmod +x "$EXECUTABLE_PATH"
+if [[ -d "$ROOT_DIR/DriverKit" ]]; then
+  /bin/cp -R "$ROOT_DIR/DriverKit" "$APP_BUNDLE/Contents/Resources/DriverKit"
+fi
 
 /bin/cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

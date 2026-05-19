@@ -8,6 +8,10 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HeaderView(store: store)
 
+                if !store.driverStatus.isRunning {
+                    DriverInstallView(status: store.driverStatus)
+                }
+
                 if let process = store.selectedProcess {
                     ProcessDetailView(store: store, process: process)
                 } else {

@@ -9,6 +9,7 @@ struct SettingsView: View {
                 LabeledContent("Status", value: store.driverStatus.isRunning ? "Running" : "Not Installed")
                 Text(store.driverStatus.message)
                     .foregroundStyle(.secondary)
+                DriverInstallView(status: store.driverStatus)
             }
 
             Section("Monitoring") {

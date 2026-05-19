@@ -8,6 +8,7 @@ SoundGate is a native macOS per-application audio routing console. It is structu
 - Per-app volume, mute, route, and EQ preset controls.
 - Routing matrix for assigning apps to output destinations.
 - CoreAudio reachability check with an explicit virtual-driver status.
+- Driver install callout that reveals `DriverKit/SoundGateDriver.pkg` when a signed package is available.
 - Tests covering mixer state behavior.
 
 ## Driver Boundary
@@ -17,6 +18,16 @@ macOS does not expose public APIs that let an ordinary sandboxed GUI app interce
 - `CoreAudioRoutingService` owns device discovery and future driver integration.
 - `MixerStore` owns app-facing state transitions.
 - The SwiftUI surface remains independent of the driver implementation.
+
+## Driver Installer
+
+The app looks for a signed installer at:
+
+```text
+DriverKit/SoundGateDriver.pkg
+```
+
+Until that package exists, the driver action opens the `DriverKit/` folder and tells the user that the installer is not packaged yet. A production build must add the signed DriverKit/CoreAudio plug-in target and package output there.
 
 ## Build
 
