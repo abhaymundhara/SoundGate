@@ -11,24 +11,31 @@ protocol AudioRoutingServicing {
 
 struct CoreAudioRoutingService: AudioRoutingServicing {
     func discoverProcesses() -> [AudioProcess] {
-        NSWorkspace.shared.runningApplications
+        let processes = NSWorkspace.shared.runningApplications
             .filter(\.isFinishedLaunching)
             .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
             .filter(isLikelyAudioApplication)
-            .sorted { lhs, rhs in
-                let lhsName = lhs.localizedName ?? lhs.bundleIdentifier ?? ""
-                let rhsName = rhs.localizedName ?? rhs.bundleIdentifier ?? ""
-                return lhsName.localizedCaseInsensitiveCompare(rhsName) == .orderedAscending
-            }
             .map(audioProcess)
+
+        let grouped = Dictionary(grouping: processes, by: \.id)
+            .compactMap { _, group -> AudioProcess? in
+                guard var primary = group.sorted(by: processSort).first else { return nil }
+                primary.processCount = group.count
+                primary.outputLevel = min(1, group.map(\.outputLevel).reduce(0, +))
+                primary.inputLevel = min(1, group.map(\.inputLevel).reduce(0, +))
+                primary.isLive = group.contains(where: \.isLive)
+                return primary
+            }
+
+        return grouped.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     func discoverDevices() -> [AudioDevice] {
         audioDeviceIDs()
             .compactMap(audioDevice)
             .sorted { lhs, rhs in
-                if lhs.route == .systemDefault { return true }
-                if rhs.route == .systemDefault { return false }
+                if lhs.isDefaultOutput { return true }
+                if rhs.isDefaultOutput { return false }
                 return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
             }
     }
@@ -96,26 +103,55 @@ private extension CoreAudioRoutingService {
     }
 
     func audioProcess(from app: NSRunningApplication) -> AudioProcess {
-        let bundleIdentifier = app.bundleIdentifier ?? "pid.\(app.processIdentifier)"
-        let name = app.localizedName ?? bundleIdentifier
+        let originalBundleIdentifier = app.bundleIdentifier ?? "pid.\(app.processIdentifier)"
+        let bundleIdentifier = canonicalBundleIdentifier(originalBundleIdentifier)
+        let name = canonicalAppName(app.localizedName ?? originalBundleIdentifier, bundleIdentifier: bundleIdentifier)
         let isCallApp = bundleIdentifier.localizedCaseInsensitiveContains("zoom")
             || bundleIdentifier.localizedCaseInsensitiveContains("teams")
             || bundleIdentifier.localizedCaseInsensitiveContains("webex")
             || bundleIdentifier.localizedCaseInsensitiveContains("facetime")
 
         return AudioProcess(
+            id: bundleIdentifier,
             pid: app.processIdentifier,
             name: name,
             bundleIdentifier: bundleIdentifier,
             iconName: iconName(for: bundleIdentifier, appName: name),
             volume: 1.0,
             isMuted: false,
-            route: .systemDefault,
+            routeDeviceID: defaultOutputDeviceUID(),
             eqPreset: isCallApp ? .voiceBoost : .flat,
             inputLevel: isCallApp ? 0.1 : 0.0,
             outputLevel: app.isActive ? 0.35 : 0.18,
-            isLive: true
+            isLive: true,
+            processCount: 1
         )
+    }
+
+    func processSort(_ lhs: AudioProcess, _ rhs: AudioProcess) -> Bool {
+        if lhs.name.localizedCaseInsensitiveContains("helper") { return false }
+        if rhs.name.localizedCaseInsensitiveContains("helper") { return true }
+        return lhs.pid < rhs.pid
+    }
+
+    func canonicalBundleIdentifier(_ bundleIdentifier: String) -> String {
+        let lowercased = bundleIdentifier.lowercased()
+        if lowercased.hasPrefix("com.google.chrome") { return "com.google.Chrome" }
+        if lowercased.hasPrefix("com.microsoft.edgemac") { return "com.microsoft.edgemac" }
+        if lowercased.hasPrefix("company.thebrowser.browser") { return "company.thebrowser.Browser" }
+        return bundleIdentifier
+            .replacingOccurrences(of: ".helper", with: "", options: .caseInsensitive)
+            .replacingOccurrences(of: ".Helper", with: "")
+    }
+
+    func canonicalAppName(_ appName: String, bundleIdentifier: String) -> String {
+        let lowercased = "\(appName) \(bundleIdentifier)".lowercased()
+        if lowercased.contains("chrome") { return "Google Chrome" }
+        if lowercased.contains("edge") { return "Microsoft Edge" }
+        if lowercased.contains("arc") { return "Arc" }
+        return appName
+            .replacingOccurrences(of: " Helper", with: "")
+            .replacingOccurrences(of: " Helper (Renderer)", with: "")
     }
 
     func iconName(for bundleIdentifier: String, appName: String) -> String {
@@ -157,6 +193,7 @@ private extension CoreAudioRoutingService {
             id: uid,
             name: name,
             route: routeKind(for: name, uid: uid, deviceID: deviceID),
+            isDefaultOutput: deviceID == defaultOutputDeviceID(),
             isConnected: true,
             latencyMilliseconds: latencyMilliseconds(for: deviceID)
         )
@@ -208,13 +245,7 @@ private extension CoreAudioRoutingService {
         if deviceID == defaultOutputDeviceID() {
             return .systemDefault
         }
-
-        let token = "\(name) \(uid)".lowercased()
-        if token.contains("headphone") || token.contains("airpods") { return .headphones }
-        if token.contains("bluetooth") || token.contains("speaker") { return .bluetoothSpeaker }
-        if token.contains("display") || token.contains("monitor") || token.contains("hdmi") { return .monitor }
-        if token.contains("soundgate") { return .virtualBus }
-        return .systemDefault
+        return .inferred(for: name, uid: uid)
     }
 
     func defaultOutputDeviceID() -> AudioObjectID? {
@@ -229,5 +260,10 @@ private extension CoreAudioRoutingService {
             return nil
         }
         return deviceID
+    }
+
+    func defaultOutputDeviceUID() -> String? {
+        guard let deviceID = defaultOutputDeviceID() else { return nil }
+        return stringProperty(kAudioDevicePropertyDeviceUID, for: deviceID) ?? "\(deviceID)"
     }
 }

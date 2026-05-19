@@ -15,7 +15,7 @@ struct ProcessDetailView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(process.name)
                         .font(.title2.weight(.semibold))
-                    Text("\(process.bundleIdentifier) · PID \(process.pid)")
+                    Text(process.processCount > 1 ? "\(process.bundleIdentifier) · \(process.processCount) processes" : "\(process.bundleIdentifier) · PID \(process.pid)")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -50,21 +50,31 @@ struct ProcessDetailView: View {
                                 ),
                                 in: 0...1
                             )
+                            .disabled(!store.canControlProcessAudio)
+
+                            if !store.canControlProcessAudio {
+                                Label("Install and run the SoundGate driver to apply per-app volume to system audio.", systemImage: "lock.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
 
-                    ControlPanel(title: "Route", icon: process.route.systemImage) {
+                    ControlPanel(title: "Route", icon: store.deviceIcon(for: process.routeDeviceID)) {
                         Picker("Route", selection: Binding(
-                            get: { process.route },
+                            get: { process.routeDeviceID },
                             set: { store.setRoute($0, for: process.id) }
                         )) {
-                            ForEach(RouteKind.allCases) { route in
-                                Label(route.rawValue, systemImage: route.systemImage)
-                                    .tag(route)
+                            ForEach(store.devices) { device in
+                                Label(device.name, systemImage: device.systemImage)
+                                    .tag(Optional(device.id))
                             }
                         }
-                        .pickerStyle(.radioGroup)
                         .labelsHidden()
+
+                        Text(store.canControlProcessAudio ? "Selected route: \(store.deviceName(for: process.routeDeviceID))" : "Route selection is staged until the SoundGate driver backend is running.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
 

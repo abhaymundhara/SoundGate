@@ -20,6 +20,17 @@ enum RouteKind: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+extension RouteKind {
+    static func inferred(for name: String, uid: String = "") -> RouteKind {
+        let token = "\(name) \(uid)".lowercased()
+        if token.contains("headphone") || token.contains("airpods") { return .headphones }
+        if token.contains("bluetooth") || token.contains("speaker") { return .bluetoothSpeaker }
+        if token.contains("display") || token.contains("monitor") || token.contains("hdmi") { return .monitor }
+        if token.contains("soundgate") { return .virtualBus }
+        return .systemDefault
+    }
+}
+
 enum EQPreset: String, CaseIterable, Identifiable, Codable {
     case flat = "Flat"
     case voiceBoost = "Voice Boost"
@@ -41,26 +52,30 @@ enum EQPreset: String, CaseIterable, Identifiable, Codable {
 }
 
 struct AudioProcess: Identifiable, Hashable, Codable {
-    var id: Int32 { pid }
+    let id: String
     let pid: Int32
     var name: String
     var bundleIdentifier: String
     var iconName: String
     var volume: Double
     var isMuted: Bool
-    var route: RouteKind
+    var routeDeviceID: AudioDevice.ID?
     var eqPreset: EQPreset
     var inputLevel: Double
     var outputLevel: Double
     var isLive: Bool
+    var processCount: Int
 }
 
 struct AudioDevice: Identifiable, Hashable, Codable {
     let id: String
     var name: String
     var route: RouteKind
+    var isDefaultOutput: Bool
     var isConnected: Bool
     var latencyMilliseconds: Int
+
+    var systemImage: String { route.systemImage }
 }
 
 struct DriverStatus: Equatable, Codable {

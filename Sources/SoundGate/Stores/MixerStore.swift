@@ -35,7 +35,7 @@ final class MixerStore {
     }
 
     var activeRouteCount: Int {
-        Set(processes.filter { !$0.isMuted }.map(\.route)).count
+        Set(processes.filter { !$0.isMuted }.compactMap(\.routeDeviceID)).count
     }
 
     var liveProcessCount: Int {
@@ -70,9 +70,23 @@ final class MixerStore {
         toggleMute(for: selectedProcessID)
     }
 
-    func setRoute(_ route: RouteKind, for processID: AudioProcess.ID) {
+    var canControlProcessAudio: Bool {
+        driverStatus.isRunning
+    }
+
+    func deviceName(for deviceID: AudioDevice.ID?) -> String {
+        guard let deviceID else { return "Default Output" }
+        return devices.first(where: { $0.id == deviceID })?.name ?? "Unavailable Output"
+    }
+
+    func deviceIcon(for deviceID: AudioDevice.ID?) -> String {
+        guard let deviceID else { return RouteKind.systemDefault.systemImage }
+        return devices.first(where: { $0.id == deviceID })?.systemImage ?? RouteKind.systemDefault.systemImage
+    }
+
+    func setRoute(_ deviceID: AudioDevice.ID?, for processID: AudioProcess.ID) {
         update(processID) { process in
-            process.route = route
+            process.routeDeviceID = deviceID
         }
     }
 
@@ -96,7 +110,7 @@ final class MixerStore {
             var mergedProcess = discoveredProcess
             mergedProcess.volume = existingProcess.volume
             mergedProcess.isMuted = existingProcess.isMuted
-            mergedProcess.route = existingProcess.route
+            mergedProcess.routeDeviceID = existingProcess.routeDeviceID
             mergedProcess.eqPreset = existingProcess.eqPreset
             return mergedProcess
         }

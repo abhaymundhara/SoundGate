@@ -19,9 +19,9 @@ struct RoutingMatrixView: View {
                 GridRow {
                     Text("App")
                         .gridColumnAlignment(.leading)
-                    ForEach(RouteKind.allCases) { route in
-                        Image(systemName: route.systemImage)
-                            .help(route.rawValue)
+                    ForEach(store.devices) { device in
+                        Image(systemName: device.systemImage)
+                            .help(device.name)
                     }
                 }
 
@@ -29,16 +29,16 @@ struct RoutingMatrixView: View {
                     GridRow {
                         Label(process.name, systemImage: process.iconName)
                             .lineLimit(1)
-                        ForEach(RouteKind.allCases) { route in
+                        ForEach(store.devices) { device in
                             Button {
-                                store.setRoute(route, for: process.id)
+                                store.setRoute(device.id, for: process.id)
                             } label: {
-                                Image(systemName: process.route == route ? "largecircle.fill.circle" : "circle")
-                                    .foregroundStyle(process.route == route ? .blue : .secondary)
+                                Image(systemName: process.routeDeviceID == device.id ? "largecircle.fill.circle" : "circle")
+                                    .foregroundStyle(process.routeDeviceID == device.id ? .blue : .secondary)
                                     .frame(width: 28, height: 28)
                             }
                             .buttonStyle(.plain)
-                            .help("Route \(process.name) to \(route.rawValue)")
+                            .help("Route \(process.name) to \(device.name)")
                         }
                     }
                 }

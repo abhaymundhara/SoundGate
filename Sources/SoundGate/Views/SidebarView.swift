@@ -15,7 +15,7 @@ struct SidebarView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(process.name)
                                 .lineLimit(1)
-                            Text(process.route.rawValue)
+                            Text(store.deviceName(for: process.routeDeviceID))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -48,7 +48,7 @@ struct SidebarView: View {
                                 .foregroundStyle(.secondary)
                         }
                     } icon: {
-                        Image(systemName: device.route.systemImage)
+                        Image(systemName: device.systemImage)
                             .foregroundStyle(device.isConnected ? .secondary : .tertiary)
                     }
                 }
