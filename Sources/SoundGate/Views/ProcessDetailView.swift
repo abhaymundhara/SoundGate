@@ -95,12 +95,12 @@ struct ProcessDetailView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    ControlPanel(title: "Input Activity", icon: "mic.fill") {
+                    ControlPanel(title: "Audio Activity", icon: process.inputLevel > 0 ? "mic.fill" : "waveform") {
                         VStack(alignment: .leading, spacing: 12) {
-                            LevelMeter(level: process.inputLevel, isActive: store.isMonitoringEnabled)
+                            LevelMeter(level: max(process.inputLevel, process.outputLevel), isActive: store.isMonitoringEnabled && !process.isMuted)
                                 .frame(height: 16)
 
-                            Text(process.inputLevel == 0 ? "No input stream detected" : "Incoming voice stream isolated")
+                            Text(activityDescription)
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                         }
@@ -110,6 +110,18 @@ struct ProcessDetailView: View {
         }
         .padding(18)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var activityDescription: String {
+        if process.inputLevel > 0 {
+            return "Input and output activity detected"
+        }
+
+        if process.outputLevel > 0 {
+            return "Output stream detected"
+        }
+
+        return "No audio activity detected"
     }
 }
 

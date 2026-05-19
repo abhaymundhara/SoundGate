@@ -71,7 +71,7 @@ final class MixerStore {
     }
 
     var canControlProcessAudio: Bool {
-        driverStatus.isRunning
+        driverStatus.isInstalled || driverStatus.isRunning
     }
 
     func deviceName(for deviceID: AudioDevice.ID?) -> String {
