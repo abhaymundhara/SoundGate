@@ -41,6 +41,8 @@ The package installs the HAL plug-in at:
 
 The package is ad-hoc signed and unsigned at the package layer for local development. A production build still needs Developer ID signing and notarization.
 
+This driver build exposes the SoundGate virtual output device. It does **not** yet implement the backend that receives per-app volume/route commands from the SwiftUI app and applies them during HAL IO callbacks.
+
 ## Build
 
 ```bash

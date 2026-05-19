@@ -81,12 +81,14 @@ struct AudioDevice: Identifiable, Hashable, Codable {
 struct DriverStatus: Equatable, Codable {
     var isInstalled: Bool
     var isRunning: Bool
+    var supportsPerAppControl: Bool
     var version: String?
     var message: String
 
     static let development = DriverStatus(
         isInstalled: false,
         isRunning: false,
+        supportsPerAppControl: false,
         version: nil,
         message: "Virtual driver entitlement and installer are not attached in this development build."
     )

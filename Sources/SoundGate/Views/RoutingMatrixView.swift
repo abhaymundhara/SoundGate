@@ -9,7 +9,7 @@ struct RoutingMatrixView: View {
                 Label("Routing Matrix", systemImage: "square.grid.3x3")
                     .font(.title3.weight(.semibold))
                 Spacer()
-                Text(store.driverStatus.message)
+                Text(store.canControlProcessAudio ? store.driverStatus.message : "Per-app route changes require the next driver backend build.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -38,6 +38,7 @@ struct RoutingMatrixView: View {
                                     .frame(width: 28, height: 28)
                             }
                             .buttonStyle(.plain)
+                            .disabled(!store.canControlProcessAudio)
                             .help("Route \(process.name) to \(device.name)")
                         }
                     }

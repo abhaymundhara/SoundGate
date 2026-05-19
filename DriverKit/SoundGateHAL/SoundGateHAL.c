@@ -7,6 +7,17 @@
 #define kSoundGateDeviceObjectID 2
 #define kSoundGateStreamObjectID 3
 
+/*
+    This build exposes the SoundGate virtual output device only.
+
+    Per-app routing and volume require a second layer that is not implemented here yet:
+    - cache AudioServerPlugInClientInfo by client ID in AddDeviceClient()
+    - expose an IPC channel from the SwiftUI app to the HAL process
+    - apply per-client gain/routing during IO callbacks
+
+    Until that exists, the app must not claim route or volume changes affect system audio.
+*/
+
 static UInt32 gRefCount = 1;
 static AudioServerPlugInHostRef gHost = NULL;
 static UInt64 gSampleTime = 0;

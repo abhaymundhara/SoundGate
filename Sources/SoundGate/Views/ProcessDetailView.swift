@@ -53,7 +53,7 @@ struct ProcessDetailView: View {
                             .disabled(!store.canControlProcessAudio)
 
                             if !store.canControlProcessAudio {
-                                Label("Install and run the SoundGate driver to apply per-app volume to system audio.", systemImage: "lock.fill")
+                                Label("This driver build exposes a virtual output device, but does not yet apply per-app volume.", systemImage: "lock.fill")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -71,8 +71,9 @@ struct ProcessDetailView: View {
                             }
                         }
                         .labelsHidden()
+                        .disabled(!store.canControlProcessAudio)
 
-                        Text(store.canControlProcessAudio ? "Selected route: \(store.deviceName(for: process.routeDeviceID))" : "Route selection is staged until the SoundGate driver backend is running.")
+                        Text(store.canControlProcessAudio ? "Selected route: \(store.deviceName(for: process.routeDeviceID))" : "This driver build cannot apply per-app route changes yet.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

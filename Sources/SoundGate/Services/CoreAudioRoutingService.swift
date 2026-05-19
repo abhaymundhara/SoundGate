@@ -52,9 +52,10 @@ struct CoreAudioRoutingService: AudioRoutingServicing {
             return DriverStatus(
                 isInstalled: true,
                 isRunning: isLoaded,
+                supportsPerAppControl: false,
                 version: "0.1.0",
                 message: isLoaded
-                    ? "SoundGate HAL driver is installed and visible to CoreAudio."
+                    ? "SoundGate HAL driver is installed and visible to CoreAudio. Per-app routing backend is not implemented in this driver build yet."
                     : "SoundGate HAL driver is installed. Restart CoreAudio or reboot if it does not appear as an output device yet."
             )
         }
@@ -77,6 +78,7 @@ struct CoreAudioRoutingService: AudioRoutingServicing {
             return DriverStatus(
                 isInstalled: false,
                 isRunning: false,
+                supportsPerAppControl: false,
                 version: nil,
                 message: "CoreAudio is reachable. Install the SoundGate virtual driver to enable process-isolated routing."
             )
@@ -85,6 +87,7 @@ struct CoreAudioRoutingService: AudioRoutingServicing {
         return DriverStatus(
             isInstalled: false,
             isRunning: false,
+            supportsPerAppControl: false,
             version: nil,
             message: "CoreAudio device discovery failed with OSStatus \(status)."
         )
