@@ -1,0 +1,89 @@
+import Foundation
+import Observation
+
+@Observable
+final class MixerStore {
+    var processes: [AudioProcess]
+    var devices: [AudioDevice]
+    var selectedProcessID: AudioProcess.ID?
+    var masterVolume: Double
+    var driverStatus: DriverStatus
+    var isMonitoringEnabled: Bool
+
+    private let routingService: AudioRoutingServicing
+
+    init(routingService: AudioRoutingServicing = CoreAudioRoutingService()) {
+        let discoveredProcesses = routingService.discoverProcesses()
+        self.routingService = routingService
+        self.processes = discoveredProcesses
+        self.devices = routingService.discoverDevices()
+        self.selectedProcessID = discoveredProcesses.first?.id
+        self.masterVolume = 0.86
+        self.driverStatus = routingService.driverStatus()
+        self.isMonitoringEnabled = true
+    }
+
+    var selectedProcess: AudioProcess? {
+        get {
+            guard let selectedProcessID else { return nil }
+            return processes.first { $0.id == selectedProcessID }
+        }
+        set {
+            guard let newValue, let index = processes.firstIndex(where: { $0.id == newValue.id }) else { return }
+            processes[index] = newValue
+        }
+    }
+
+    var activeRouteCount: Int {
+        Set(processes.filter { !$0.isMuted }.map(\.route)).count
+    }
+
+    var liveProcessCount: Int {
+        processes.filter(\.isLive).count
+    }
+
+    func refresh() {
+        let currentSelection = selectedProcessID
+        processes = routingService.discoverProcesses()
+        devices = routingService.discoverDevices()
+        driverStatus = routingService.driverStatus()
+        selectedProcessID = processes.contains(where: { $0.id == currentSelection }) ? currentSelection : processes.first?.id
+    }
+
+    func setVolume(for processID: AudioProcess.ID, volume: Double) {
+        update(processID) { process in
+            process.volume = min(max(volume, 0), 1)
+            if process.volume > 0 {
+                process.isMuted = false
+            }
+        }
+    }
+
+    func toggleMute(for processID: AudioProcess.ID) {
+        update(processID) { process in
+            process.isMuted.toggle()
+        }
+    }
+
+    func toggleSelectedMute() {
+        guard let selectedProcessID else { return }
+        toggleMute(for: selectedProcessID)
+    }
+
+    func setRoute(_ route: RouteKind, for processID: AudioProcess.ID) {
+        update(processID) { process in
+            process.route = route
+        }
+    }
+
+    func setEQPreset(_ preset: EQPreset, for processID: AudioProcess.ID) {
+        update(processID) { process in
+            process.eqPreset = preset
+        }
+    }
+
+    private func update(_ processID: AudioProcess.ID, mutate: (inout AudioProcess) -> Void) {
+        guard let index = processes.firstIndex(where: { $0.id == processID }) else { return }
+        mutate(&processes[index])
+    }
+}
