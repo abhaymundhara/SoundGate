@@ -44,7 +44,7 @@ final class MixerStore {
 
     func refresh() {
         let currentSelection = selectedProcessID
-        processes = routingService.discoverProcesses()
+        processes = mergingUserState(into: routingService.discoverProcesses())
         devices = routingService.discoverDevices()
         driverStatus = routingService.driverStatus()
         selectedProcessID = processes.contains(where: { $0.id == currentSelection }) ? currentSelection : processes.first?.id
@@ -85,5 +85,20 @@ final class MixerStore {
     private func update(_ processID: AudioProcess.ID, mutate: (inout AudioProcess) -> Void) {
         guard let index = processes.firstIndex(where: { $0.id == processID }) else { return }
         mutate(&processes[index])
+    }
+
+    private func mergingUserState(into discoveredProcesses: [AudioProcess]) -> [AudioProcess] {
+        discoveredProcesses.map { discoveredProcess in
+            guard let existingProcess = processes.first(where: { $0.id == discoveredProcess.id }) else {
+                return discoveredProcess
+            }
+
+            var mergedProcess = discoveredProcess
+            mergedProcess.volume = existingProcess.volume
+            mergedProcess.isMuted = existingProcess.isMuted
+            mergedProcess.route = existingProcess.route
+            mergedProcess.eqPreset = existingProcess.eqPreset
+            return mergedProcess
+        }
     }
 }
