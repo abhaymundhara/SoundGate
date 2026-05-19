@@ -13,7 +13,7 @@ struct DriverInstallView: View {
                     .frame(width: 30)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(status.isRunning ? "Driver Online" : "Driver Required")
+                    Text(status.isRunning ? "Driver Online" : (status.isInstalled ? "Driver Installed" : "Driver Required"))
                         .font(.headline)
                     Text(status.message)
                         .font(.callout)

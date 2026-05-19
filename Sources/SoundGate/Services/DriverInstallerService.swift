@@ -20,7 +20,7 @@ struct DriverInstallerService {
         try? FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
 
         if hasInstaller {
-            NSWorkspace.shared.activateFileViewerSelecting([installerURL])
+            NSWorkspace.shared.open(installerURL)
         } else {
             NSWorkspace.shared.open(bundleURL)
         }

@@ -21,13 +21,25 @@ macOS does not expose public APIs that let an ordinary sandboxed GUI app interce
 
 ## Driver Installer
 
-The app looks for a signed installer at:
+Build the local driver package:
 
-```text
-DriverKit/SoundGateDriver.pkg
+```bash
+./script/build_driver_pkg.sh
 ```
 
-Until that package exists, the driver action opens the `DriverKit/` folder and tells the user that the installer is not packaged yet. A production build must add the signed DriverKit/CoreAudio plug-in target and package output there.
+Install it:
+
+```bash
+open DriverKit/SoundGateDriver.pkg
+```
+
+The package installs the HAL plug-in at:
+
+```text
+/Library/Audio/Plug-Ins/HAL/SoundGate.driver
+```
+
+The package is ad-hoc signed and unsigned at the package layer for local development. A production build still needs Developer ID signing and notarization.
 
 ## Build
 

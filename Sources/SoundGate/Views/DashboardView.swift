@@ -58,9 +58,9 @@ private struct StatusPill: View {
     let status: DriverStatus
 
     var body: some View {
-        Label(status.isRunning ? "Driver Online" : "Driver Pending", systemImage: status.isRunning ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+        Label(status.isRunning ? "Driver Online" : (status.isInstalled ? "Driver Installed" : "Driver Pending"), systemImage: status.isRunning ? "checkmark.seal.fill" : (status.isInstalled ? "externaldrive.fill" : "exclamationmark.triangle.fill"))
             .font(.callout.weight(.medium))
-            .foregroundStyle(status.isRunning ? .green : .orange)
+            .foregroundStyle(status.isRunning || status.isInstalled ? .green : .orange)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(.regularMaterial, in: Capsule())

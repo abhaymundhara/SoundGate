@@ -34,6 +34,16 @@ struct CoreAudioRoutingService: AudioRoutingServicing {
     }
 
     func driverStatus() -> DriverStatus {
+        let installedDriverURL = URL(fileURLWithPath: "/Library/Audio/Plug-Ins/HAL/SoundGate.driver")
+        if FileManager.default.fileExists(atPath: installedDriverURL.path) {
+            return DriverStatus(
+                isInstalled: true,
+                isRunning: false,
+                version: "0.1.0",
+                message: "SoundGate HAL driver is installed. Restart CoreAudio or reboot if it does not appear as an output device yet."
+            )
+        }
+
         var propertyAddress = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
