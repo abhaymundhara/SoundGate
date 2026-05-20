@@ -54,6 +54,7 @@ enum EQPreset: String, CaseIterable, Identifiable, Codable {
 struct AudioProcess: Identifiable, Hashable, Codable {
     let id: String
     let pid: Int32
+    var processObjectIDs: [UInt32]
     var name: String
     var bundleIdentifier: String
     var iconName: String
@@ -69,6 +70,7 @@ struct AudioProcess: Identifiable, Hashable, Codable {
 
 struct AudioDevice: Identifiable, Hashable, Codable {
     let id: String
+    var audioObjectID: UInt32
     var name: String
     var route: RouteKind
     var isDefaultOutput: Bool

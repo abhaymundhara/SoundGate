@@ -1,6 +1,7 @@
 import XCTest
 @testable import SoundGate
 
+@MainActor
 final class MixerStoreTests: XCTestCase {
     func testVolumeIsClampedAndUnmutesProcess() {
         let store = MixerStore(routingService: StubRoutingService())
@@ -34,15 +35,15 @@ final class MixerStoreTests: XCTestCase {
 private struct StubRoutingService: AudioRoutingServicing {
     func discoverProcesses() -> [AudioProcess] {
         [
-            AudioProcess(id: "one", pid: 1, name: "One", bundleIdentifier: "one", iconName: "speaker", volume: 0.5, isMuted: false, routeDeviceID: "default", eqPreset: .flat, inputLevel: 0, outputLevel: 0.2, isLive: true, processCount: 1),
-            AudioProcess(id: "two", pid: 2, name: "Two", bundleIdentifier: "two", iconName: "speaker", volume: 0.5, isMuted: false, routeDeviceID: "default", eqPreset: .flat, inputLevel: 0, outputLevel: 0.2, isLive: true, processCount: 1)
+            AudioProcess(id: "one", pid: 1, processObjectIDs: [], name: "One", bundleIdentifier: "one", iconName: "speaker", volume: 0.5, isMuted: false, routeDeviceID: "default", eqPreset: .flat, inputLevel: 0, outputLevel: 0.2, isLive: true, processCount: 1),
+            AudioProcess(id: "two", pid: 2, processObjectIDs: [], name: "Two", bundleIdentifier: "two", iconName: "speaker", volume: 0.5, isMuted: false, routeDeviceID: "default", eqPreset: .flat, inputLevel: 0, outputLevel: 0.2, isLive: true, processCount: 1)
         ]
     }
 
     func discoverDevices() -> [AudioDevice] {
         [
-            AudioDevice(id: "default", name: "Default", route: .systemDefault, isDefaultOutput: true, isConnected: true, latencyMilliseconds: 10),
-            AudioDevice(id: "headphones", name: "Headphones", route: .headphones, isDefaultOutput: false, isConnected: true, latencyMilliseconds: 10)
+            AudioDevice(id: "default", audioObjectID: 1, name: "Default", route: .systemDefault, isDefaultOutput: true, isConnected: true, latencyMilliseconds: 10),
+            AudioDevice(id: "headphones", audioObjectID: 2, name: "Headphones", route: .headphones, isDefaultOutput: false, isConnected: true, latencyMilliseconds: 10)
         ]
     }
 

@@ -58,6 +58,10 @@ fi
   <string>14.0</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>SoundGate needs audio capture access to control volume and routing for individual applications.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>SoundGate needs audio access to create per-application CoreAudio process taps.</string>
 </dict>
 </plist>
 PLIST

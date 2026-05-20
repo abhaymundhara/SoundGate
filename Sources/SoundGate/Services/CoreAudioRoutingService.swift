@@ -1,6 +1,7 @@
 import AppKit
 import AudioToolbox
 import CoreAudio
+import Darwin
 import Foundation
 
 protocol AudioRoutingServicing {
@@ -11,23 +12,56 @@ protocol AudioRoutingServicing {
 
 struct CoreAudioRoutingService: AudioRoutingServicing {
     func discoverProcesses() -> [AudioProcess] {
-        let processes = NSWorkspace.shared.runningApplications
-            .filter(\.isFinishedLaunching)
-            .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
-            .filter(isLikelyAudioApplication)
-            .map(audioProcess)
+        let runningApps = NSWorkspace.shared.runningApplications
+        let runningAppsByPID = Dictionary(
+            runningApps.map { ($0.processIdentifier, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        let myPID = ProcessInfo.processInfo.processIdentifier
 
-        let grouped = Dictionary(grouping: processes, by: \.id)
-            .compactMap { _, group -> AudioProcess? in
-                guard var primary = group.sorted(by: processSort).first else { return nil }
-                primary.processCount = group.count
-                primary.outputLevel = min(1, group.map(\.outputLevel).reduce(0, +))
-                primary.inputLevel = min(1, group.map(\.inputLevel).reduce(0, +))
-                primary.isLive = group.contains(where: \.isLive)
-                return primary
+        var processesByID: [String: AudioProcess] = [:]
+        for objectID in audioProcessObjectIDs() {
+            guard let pid = processPID(for: objectID), pid != myPID else { continue }
+            guard processIsRunning(objectID) else { continue }
+
+            let directApp = runningAppsByPID[pid]
+            let resolvedApp = directApp?.bundleURL?.pathExtension == "app" ? directApp : responsibleApp(for: pid, runningAppsByPID: runningAppsByPID)
+            let appPID = resolvedApp?.processIdentifier ?? pid
+            let rawBundleID = resolvedApp?.bundleIdentifier ?? processBundleID(for: objectID) ?? "pid.\(appPID)"
+            let bundleID = canonicalBundleIdentifier(rawBundleID)
+            let name = canonicalAppName(resolvedApp?.localizedName ?? rawBundleID.components(separatedBy: ".").last ?? rawBundleID, bundleIdentifier: bundleID)
+            guard isLikelyAudioProcess(bundleIdentifier: bundleID, appName: name) else { continue }
+
+            if var existing = processesByID[bundleID] {
+                if !existing.processObjectIDs.contains(objectID) {
+                    existing.processObjectIDs.append(objectID)
+                    existing.processObjectIDs.sort()
+                }
+                existing.processCount += 1
+                existing.outputLevel = min(1, existing.outputLevel + 0.18)
+                processesByID[bundleID] = existing
+            } else {
+                let isCallApp = isCallApp(bundleID)
+                processesByID[bundleID] = AudioProcess(
+                    id: bundleID,
+                    pid: appPID,
+                    processObjectIDs: [objectID],
+                    name: name,
+                    bundleIdentifier: bundleID,
+                    iconName: iconName(for: bundleID, appName: name),
+                    volume: 1.0,
+                    isMuted: false,
+                    routeDeviceID: defaultOutputDeviceUID(),
+                    eqPreset: isCallApp ? .voiceBoost : .flat,
+                    inputLevel: isCallApp ? 0.1 : 0.0,
+                    outputLevel: 0.18,
+                    isLive: true,
+                    processCount: 1
+                )
             }
+        }
 
-        return grouped.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return processesByID.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     func discoverDevices() -> [AudioDevice] {
@@ -41,22 +75,27 @@ struct CoreAudioRoutingService: AudioRoutingServicing {
     }
 
     func driverStatus() -> DriverStatus {
+        let processTapsAvailable = {
+            guard #available(macOS 14.2, *) else { return false }
+            return !audioProcessObjectIDs().isEmpty
+        }()
         let installedDriverURL = URL(fileURLWithPath: "/Library/Audio/Plug-Ins/HAL/SoundGate.driver")
-        if FileManager.default.fileExists(atPath: installedDriverURL.path) {
-            let isLoaded = discoverDevices().contains { device in
-                device.id.localizedCaseInsensitiveContains("soundgate")
-                    || device.name.localizedCaseInsensitiveContains("SoundGate")
-                    || device.route == .virtualBus
-            }
+        let isInstalled = FileManager.default.fileExists(atPath: installedDriverURL.path)
+        let isLoaded = discoverDevices().contains { device in
+            device.id.localizedCaseInsensitiveContains("soundgate")
+                || device.name.localizedCaseInsensitiveContains("SoundGate")
+                || device.route == .virtualBus
+        }
 
+        if isInstalled {
             return DriverStatus(
                 isInstalled: true,
                 isRunning: isLoaded,
-                supportsPerAppControl: false,
+                supportsPerAppControl: processTapsAvailable,
                 version: "0.1.0",
-                message: isLoaded
-                    ? "SoundGate HAL driver is installed and visible to CoreAudio. Per-app routing backend is not implemented in this driver build yet."
-                    : "SoundGate HAL driver is installed. Restart CoreAudio or reboot if it does not appear as an output device yet."
+                message: processTapsAvailable
+                    ? "CoreAudio process taps are available for per-app volume and routing."
+                    : "SoundGate HAL driver is installed, but CoreAudio is not exposing app audio processes yet."
             )
         }
 
@@ -78,9 +117,11 @@ struct CoreAudioRoutingService: AudioRoutingServicing {
             return DriverStatus(
                 isInstalled: false,
                 isRunning: false,
-                supportsPerAppControl: false,
+                supportsPerAppControl: processTapsAvailable,
                 version: nil,
-                message: "CoreAudio is reachable. Install the SoundGate virtual driver to enable process-isolated routing."
+                message: processTapsAvailable
+                    ? "CoreAudio process taps are available for per-app volume and routing."
+                    : "CoreAudio is reachable, but no app audio processes are exposed yet."
             )
         }
 
@@ -95,54 +136,22 @@ struct CoreAudioRoutingService: AudioRoutingServicing {
 }
 
 private extension CoreAudioRoutingService {
-    func isLikelyAudioApplication(_ app: NSRunningApplication) -> Bool {
-        guard app.activationPolicy == .regular || app.activationPolicy == .accessory else { return false }
-
-        let bundleIdentifier = app.bundleIdentifier?.lowercased() ?? ""
-        let appName = app.localizedName?.lowercased() ?? ""
+    func isLikelyAudioProcess(bundleIdentifier: String, appName: String) -> Bool {
+        let bundleIdentifier = bundleIdentifier.lowercased()
+        let appName = appName.lowercased()
         let knownAudioTokens = [
             "music", "spotify", "zoom", "teams", "slack", "discord", "safari",
             "chrome", "firefox", "arc", "facetime", "quicktime", "vlc", "iina",
             "logic", "garageband", "ableton", "audacity", "obs", "webex"
         ]
-
-        if knownAudioTokens.contains(where: { bundleIdentifier.contains($0) || appName.contains($0) }) {
-            return true
-        }
-
-        return app.isActive
+        return knownAudioTokens.contains(where: { bundleIdentifier.contains($0) || appName.contains($0) })
     }
 
-    func audioProcess(from app: NSRunningApplication) -> AudioProcess {
-        let originalBundleIdentifier = app.bundleIdentifier ?? "pid.\(app.processIdentifier)"
-        let bundleIdentifier = canonicalBundleIdentifier(originalBundleIdentifier)
-        let name = canonicalAppName(app.localizedName ?? originalBundleIdentifier, bundleIdentifier: bundleIdentifier)
-        let isCallApp = bundleIdentifier.localizedCaseInsensitiveContains("zoom")
+    func isCallApp(_ bundleIdentifier: String) -> Bool {
+        bundleIdentifier.localizedCaseInsensitiveContains("zoom")
             || bundleIdentifier.localizedCaseInsensitiveContains("teams")
             || bundleIdentifier.localizedCaseInsensitiveContains("webex")
             || bundleIdentifier.localizedCaseInsensitiveContains("facetime")
-
-        return AudioProcess(
-            id: bundleIdentifier,
-            pid: app.processIdentifier,
-            name: name,
-            bundleIdentifier: bundleIdentifier,
-            iconName: iconName(for: bundleIdentifier, appName: name),
-            volume: 1.0,
-            isMuted: false,
-            routeDeviceID: defaultOutputDeviceUID(),
-            eqPreset: isCallApp ? .voiceBoost : .flat,
-            inputLevel: isCallApp ? 0.1 : 0.0,
-            outputLevel: app.isActive ? 0.35 : 0.18,
-            isLive: true,
-            processCount: 1
-        )
-    }
-
-    func processSort(_ lhs: AudioProcess, _ rhs: AudioProcess) -> Bool {
-        if lhs.name.localizedCaseInsensitiveContains("helper") { return false }
-        if rhs.name.localizedCaseInsensitiveContains("helper") { return true }
-        return lhs.pid < rhs.pid
     }
 
     func canonicalBundleIdentifier(_ bundleIdentifier: String) -> String {
@@ -195,6 +204,79 @@ private extension CoreAudioRoutingService {
         return devices
     }
 
+    func audioProcessObjectIDs() -> [AudioObjectID] {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyProcessObjectList,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var dataSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &dataSize) == noErr else {
+            return []
+        }
+
+        let count = Int(dataSize) / MemoryLayout<AudioObjectID>.size
+        var objectIDs = Array(repeating: AudioObjectID(0), count: count)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &dataSize, &objectIDs) == noErr else {
+            return []
+        }
+        return objectIDs
+    }
+
+    func processPID(for objectID: AudioObjectID) -> pid_t? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioProcessPropertyPID,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var pid: pid_t = 0
+        var dataSize = UInt32(MemoryLayout<pid_t>.size)
+        guard AudioObjectGetPropertyData(objectID, &address, 0, nil, &dataSize, &pid) == noErr else {
+            return nil
+        }
+        return pid
+    }
+
+    func processBundleID(for objectID: AudioObjectID) -> String? {
+        stringProperty(kAudioProcessPropertyBundleID, for: objectID)
+    }
+
+    func processIsRunning(_ objectID: AudioObjectID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioProcessPropertyIsRunning,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var isRunning: UInt32 = 0
+        var dataSize = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(objectID, &address, 0, nil, &dataSize, &isRunning) == noErr else {
+            return false
+        }
+        return isRunning != 0
+    }
+
+    func responsibleApp(for pid: pid_t, runningAppsByPID: [pid_t: NSRunningApplication]) -> NSRunningApplication? {
+        var currentPID = pid
+        var visited = Set<pid_t>()
+
+        while currentPID > 1 && !visited.contains(currentPID) {
+            visited.insert(currentPID)
+            if let app = runningAppsByPID[currentPID], app.bundleURL?.pathExtension == "app" {
+                return app
+            }
+
+            var info = kinfo_proc()
+            var size = MemoryLayout<kinfo_proc>.size
+            var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, currentPID]
+            guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { break }
+            let parentPID = info.kp_eproc.e_ppid
+            if parentPID == currentPID { break }
+            currentPID = parentPID
+        }
+
+        return nil
+    }
+
     func audioDevice(from deviceID: AudioObjectID) -> AudioDevice? {
         guard hasOutputStreams(deviceID) else { return nil }
 
@@ -202,6 +284,7 @@ private extension CoreAudioRoutingService {
         let uid = stringProperty(kAudioDevicePropertyDeviceUID, for: deviceID) ?? "\(deviceID)"
         return AudioDevice(
             id: uid,
+            audioObjectID: deviceID,
             name: name,
             route: routeKind(for: name, uid: uid, deviceID: deviceID),
             isDefaultOutput: deviceID == defaultOutputDeviceID(),
@@ -223,7 +306,7 @@ private extension CoreAudioRoutingService {
         return dataSize >= MemoryLayout<AudioStreamID>.size
     }
 
-    func stringProperty(_ selector: AudioObjectPropertySelector, for deviceID: AudioObjectID) -> String? {
+    func stringProperty(_ selector: AudioObjectPropertySelector, for objectID: AudioObjectID) -> String? {
         var address = AudioObjectPropertyAddress(
             mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -232,7 +315,7 @@ private extension CoreAudioRoutingService {
         var value: CFString = "" as CFString
         var dataSize = UInt32(MemoryLayout<CFString>.size)
         let status = withUnsafeMutablePointer(to: &value) { pointer in
-            AudioObjectGetPropertyData(deviceID, &address, 0, nil, &dataSize, pointer)
+            AudioObjectGetPropertyData(objectID, &address, 0, nil, &dataSize, pointer)
         }
         guard status == noErr else { return nil }
         return value as String

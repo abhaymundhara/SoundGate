@@ -2,6 +2,7 @@ import Foundation
 import Observation
 
 @Observable
+@MainActor
 final class MixerStore {
     var processes: [AudioProcess]
     var devices: [AudioDevice]
@@ -11,6 +12,7 @@ final class MixerStore {
     var isMonitoringEnabled: Bool
 
     private let routingService: AudioRoutingServicing
+    private let processTapRouter = ProcessTapRouter()
 
     init(routingService: AudioRoutingServicing = CoreAudioRoutingService()) {
         let discoveredProcesses = routingService.discoverProcesses()
@@ -48,6 +50,7 @@ final class MixerStore {
         devices = routingService.discoverDevices()
         driverStatus = routingService.driverStatus()
         selectedProcessID = processes.contains(where: { $0.id == currentSelection }) ? currentSelection : processes.first?.id
+        removeStaleTaps()
     }
 
     func setVolume(for processID: AudioProcess.ID, volume: Double) {
@@ -57,12 +60,14 @@ final class MixerStore {
                 process.isMuted = false
             }
         }
+        applyTap(for: processID)
     }
 
     func toggleMute(for processID: AudioProcess.ID) {
         update(processID) { process in
             process.isMuted.toggle()
         }
+        applyTap(for: processID)
     }
 
     func toggleSelectedMute() {
@@ -88,6 +93,7 @@ final class MixerStore {
         update(processID) { process in
             process.routeDeviceID = deviceID
         }
+        applyTap(for: processID)
     }
 
     func setEQPreset(_ preset: EQPreset, for processID: AudioProcess.ID) {
@@ -113,6 +119,26 @@ final class MixerStore {
             mergedProcess.routeDeviceID = existingProcess.routeDeviceID
             mergedProcess.eqPreset = existingProcess.eqPreset
             return mergedProcess
+        }
+    }
+
+    private func applyTap(for processID: AudioProcess.ID) {
+        guard canControlProcessAudio,
+              let process = processes.first(where: { $0.id == processID }) else { return }
+        processTapRouter.apply(
+            process: process,
+            device: devices.first(where: { $0.id == process.routeDeviceID }),
+            defaultDeviceID: devices.first(where: \.isDefaultOutput)?.id,
+            volume: process.volume,
+            isMuted: process.isMuted
+        )
+    }
+
+    private func removeStaleTaps() {
+        let activeIDs = Set(processes.map(\.id))
+        processTapRouter.removeMissingProcesses(activeIDs: activeIDs)
+        for processID in activeIDs {
+            applyTap(for: processID)
         }
     }
 }
