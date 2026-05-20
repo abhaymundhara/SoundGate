@@ -8,7 +8,7 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HeaderView(store: store)
 
-                if !store.driverStatus.isRunning {
+                if !store.driverStatus.isInstalled {
                     DriverInstallView(status: store.driverStatus)
                 }
 

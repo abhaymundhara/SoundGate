@@ -5,6 +5,7 @@ import Foundation
 @MainActor
 final class ProcessTapRouter {
     private var controllers: [AudioProcess.ID: ProcessTapController] = [:]
+    var onLevelChanged: ((AudioProcess.ID, Double) -> Void)?
 
     func apply(process: AudioProcess, device: AudioDevice?, defaultDeviceID: AudioDevice.ID?, volume: Double, isMuted: Bool) {
         guard #available(macOS 14.2, *) else { return }
@@ -27,6 +28,11 @@ final class ProcessTapRouter {
             processObjectIDs: process.processObjectIDs,
             targetDeviceUID: targetDeviceUID
         )
+        controller.onLevelChanged = { [weak self] processID, level in
+            Task { @MainActor in
+                self?.onLevelChanged?(processID, level)
+            }
+        }
         controller.volume = Float(volume)
         controller.isMuted = isMuted
 
@@ -70,6 +76,8 @@ private final class ProcessTapController {
     private var deviceProcID: AudioDeviceIOProcID?
     private var tapDescription: CATapDescription?
     private var currentVolume: Float = 1.0
+    private var smoothedPeak: Float = 0
+    var onLevelChanged: ((String, Double) -> Void)?
     private let rampCoefficient: Float = 0.0007
 
     init(processID: String, processObjectIDs: [AudioObjectID], targetDeviceUID: String) {
@@ -181,6 +189,7 @@ private final class ProcessTapController {
         let inputSampleCount = Int(input.mDataByteSize) / MemoryLayout<Float>.size
         let outputSampleCount = Int(output.mDataByteSize) / MemoryLayout<Float>.size
         let frameCount = min(inputSampleCount / inputChannels, outputSampleCount / outputChannels)
+        var peak: Float = 0
 
         for frame in 0..<frameCount {
             currentVolume += (volume - currentVolume) * rampCoefficient
@@ -189,7 +198,9 @@ private final class ProcessTapController {
             let copiedChannels = min(inputChannels, outputChannels)
 
             for channel in 0..<copiedChannels {
-                outputSamples[outputBase + channel] = inputSamples[inputBase + channel] * currentVolume
+                let sample = inputSamples[inputBase + channel] * currentVolume
+                outputSamples[outputBase + channel] = sample
+                peak = max(peak, abs(sample))
             }
 
             if copiedChannels < outputChannels {
@@ -198,6 +209,9 @@ private final class ProcessTapController {
                 }
             }
         }
+
+        smoothedPeak += 0.3 * (min(peak, 1) - smoothedPeak)
+        onLevelChanged?(processID, Double(smoothedPeak))
     }
 
     deinit {

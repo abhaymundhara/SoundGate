@@ -20,9 +20,12 @@ final class MixerStore {
         self.processes = discoveredProcesses
         self.devices = routingService.discoverDevices()
         self.selectedProcessID = discoveredProcesses.first?.id
-        self.masterVolume = 0.86
+        self.masterVolume = DeviceVolumeService.readDefaultOutputVolume() ?? 1.0
         self.driverStatus = routingService.driverStatus()
         self.isMonitoringEnabled = true
+        self.processTapRouter.onLevelChanged = { [weak self] processID, level in
+            self?.setLiveOutputLevel(for: processID, level: level)
+        }
     }
 
     var selectedProcess: AudioProcess? {
@@ -49,8 +52,14 @@ final class MixerStore {
         processes = mergingUserState(into: routingService.discoverProcesses())
         devices = routingService.discoverDevices()
         driverStatus = routingService.driverStatus()
+        masterVolume = DeviceVolumeService.readDefaultOutputVolume() ?? masterVolume
         selectedProcessID = processes.contains(where: { $0.id == currentSelection }) ? currentSelection : processes.first?.id
         removeStaleTaps()
+    }
+
+    func setMasterVolume(_ volume: Double) {
+        masterVolume = min(max(volume, 0), 1)
+        DeviceVolumeService.setDefaultOutputVolume(masterVolume)
     }
 
     func setVolume(for processID: AudioProcess.ID, volume: Double) {
@@ -139,6 +148,13 @@ final class MixerStore {
         processTapRouter.removeMissingProcesses(activeIDs: activeIDs)
         for processID in activeIDs {
             applyTap(for: processID)
+        }
+    }
+
+    private func setLiveOutputLevel(for processID: AudioProcess.ID, level: Double) {
+        update(processID) { process in
+            process.outputLevel = level
+            process.isLive = level > 0.01
         }
     }
 }

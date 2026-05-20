@@ -9,12 +9,17 @@ struct SettingsView: View {
                 LabeledContent("Status", value: store.driverStatus.isRunning ? "Running" : "Not Installed")
                 Text(store.driverStatus.message)
                     .foregroundStyle(.secondary)
-                DriverInstallView(status: store.driverStatus)
+                if !store.driverStatus.isInstalled {
+                    DriverInstallView(status: store.driverStatus)
+                }
             }
 
             Section("Monitoring") {
                 Toggle("Enable live meters", isOn: $store.isMonitoringEnabled)
-                Slider(value: $store.masterVolume, in: 0...1) {
+                Slider(value: Binding(
+                    get: { store.masterVolume },
+                    set: { store.setMasterVolume($0) }
+                ), in: 0...1) {
                     Text("Master volume")
                 } minimumValueLabel: {
                     Image(systemName: "speaker")
