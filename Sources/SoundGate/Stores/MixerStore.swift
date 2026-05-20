@@ -13,6 +13,7 @@ final class MixerStore {
 
     private let routingService: AudioRoutingServicing
     private let processTapRouter = ProcessTapRouter()
+    private let deviceVolumeService = DeviceVolumeService()
 
     init(routingService: AudioRoutingServicing = CoreAudioRoutingService()) {
         let discoveredProcesses = routingService.discoverProcesses()
@@ -20,12 +21,18 @@ final class MixerStore {
         self.processes = discoveredProcesses
         self.devices = routingService.discoverDevices()
         self.selectedProcessID = discoveredProcesses.first?.id
-        self.masterVolume = DeviceVolumeService.readDefaultOutputVolume() ?? 1.0
+        self.masterVolume = deviceVolumeService.readDefaultOutputVolume() ?? 1.0
         self.driverStatus = routingService.driverStatus()
         self.isMonitoringEnabled = true
         self.processTapRouter.onLevelChanged = { [weak self] processID, level in
             self?.setLiveOutputLevel(for: processID, level: level)
         }
+        self.deviceVolumeService.onDefaultOutputVolumeChanged = { [weak self] volume in
+            Task { @MainActor in
+                self?.masterVolume = min(max(volume, 0), 1)
+            }
+        }
+        self.deviceVolumeService.start()
     }
 
     var selectedProcess: AudioProcess? {
@@ -52,14 +59,14 @@ final class MixerStore {
         processes = mergingUserState(into: routingService.discoverProcesses())
         devices = routingService.discoverDevices()
         driverStatus = routingService.driverStatus()
-        masterVolume = DeviceVolumeService.readDefaultOutputVolume() ?? masterVolume
+        masterVolume = deviceVolumeService.readDefaultOutputVolume() ?? masterVolume
         selectedProcessID = processes.contains(where: { $0.id == currentSelection }) ? currentSelection : processes.first?.id
         removeStaleTaps()
     }
 
     func setMasterVolume(_ volume: Double) {
         masterVolume = min(max(volume, 0), 1)
-        DeviceVolumeService.setDefaultOutputVolume(masterVolume)
+        deviceVolumeService.setDefaultOutputVolume(masterVolume)
     }
 
     func setVolume(for processID: AudioProcess.ID, volume: Double) {
